@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>NoctHost Agents</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #111);
+    --fg: var(--tg-theme-text-color, #eee);
+    --hint: var(--tg-theme-hint-color, #888);
+    --card: var(--tg-theme-secondary-bg-color, #1c1c1e);
+    --accent: var(--tg-theme-button-color, #3a7bd5);
+    --accent-fg: var(--tg-theme-button-text-color, #fff);
+    --ok: #34c759; --bad: #ff453a; --idle: #8e8e93;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px 14px 28px; background: var(--bg); color: var(--fg);
+         font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 17px; margin: 4px 0 2px; }
+  .sub { color: var(--hint); font-size: 13px; margin-bottom: 12px; }
+  .banner { padding: 10px 12px; border-radius: 12px; margin-bottom: 10px; background: var(--card); }
+  .banner.run { border-left: 4px solid var(--accent); }
+  .banner.pause { border-left: 4px solid #ff9f0a; }
+  .banner.quiet { border-left: 4px solid var(--bad); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 14px; }
+  .stat { background: var(--card); border-radius: 12px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { color: var(--hint); font-size: 12px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--hint); margin: 16px 0 6px; }
+  .list { background: var(--card); border-radius: 12px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid rgba(128,128,128,.15); }
+  .row:last-child { border-bottom: 0; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--idle); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.run { background: var(--accent); }
+  .name { flex: 1; } .meta { color: var(--hint); font-size: 12px; text-align: right; }
+  .row button { border: 0; background: transparent; color: var(--accent); font-size: 18px; padding: 0 2px; cursor: pointer; }
+  .todo { padding: 8px 12px; border-bottom: 1px solid rgba(128,128,128,.15); font-size: 14px; }
+  .todo:last-child { border-bottom: 0; }
+  .actions { display: flex; gap: 8px; margin-top: 16px; }
+  .actions button { flex: 1; border: 0; border-radius: 12px; padding: 12px; font-size: 15px;
+                    background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+  .actions button.secondary { background: var(--card); color: var(--fg); }
+  .empty { color: var(--hint); padding: 10px 12px; }
+</style>
+</head>
+<body>
+<h1>NoctHost Agents</h1>
+<div class="sub" id="asof"></div>
+<div id="banners"></div>
+<div class="grid">
+  <div class="stat"><b id="sent">–</b><span>писем ушло</span></div>
+  <div class="stat"><b id="queued">–</b><span>в очереди</span></div>
+  <div class="stat"><b id="done">–</b><span>пунктов сделано</span></div>
+</div>
+<h2>Задания</h2>
+<div class="list" id="jobs"></div>
+<h2>Не сделано сегодня</h2>
+<div class="list" id="todo"></div>
+<div class="actions">
+  <button id="refresh">🔄 Обновить</button>
+  <button id="pause" class="secondary"></button>
+</div>
+<script>
+// Данные приходят во фрагменте адреса (#d=base64url JSON), его кладёт бот на
+// Mac mini. Фрагмент не уходит на сервер, где лежит эта страница.
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+function decode() {
+  try {
+    const m = location.hash.match(/d=([^&]+)/);
+    if (!m) return null;
+    const b = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b + "===".slice((b.length + 3) % 4));
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+  } catch (e) { return null; }
+}
+const d = decode() || {};
+// Имя бота проверяем: страница публичная, чужая ссылка с подменённым #d не должна
+// увести на другой адрес. Команды бот выполняет только из чата владельца.
+const bot = /^[A-Za-z0-9_]{5,32}$/.test(d.bot || "") ? d.bot : "";
+// Команда боту: ссылка t.me/<бот>?start=<команда>, бот её выполнит и ответит в чате.
+function cmd(c) {
+  if (!bot || !/^[a-z0-9_]{1,40}$/.test(c)) return;
+  const url = `https://t.me/${bot}?start=${c}`;
+  if (tg) { tg.openTelegramLink(url); tg.close(); } else location.href = url;
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("asof").textContent = d.at ? `состояние на ${d.at}` : "нет данных: открой панель из бота";
+const banners = [];
+if (d.running) banners.push(`<div class="banner run">▶ Сейчас идёт: <b>${esc(d.running.job)}</b> с ${esc(d.running.since)}</div>`);
+if (d.paused) banners.push(`<div class="banner pause">⏸ Пауза: задания по расписанию пропускаются</div>`);
+if (d.quiet) banners.push(`<div class="banner quiet">⚠️ Агент молчит больше 3 часов</div>`);
+$("banners").innerHTML = banners.join("");
+$("sent").textContent = d.mail ? (d.mail.sent ?? 0) : "–";
+$("queued").textContent = d.mail ? ((d.mail.scheduled ?? 0) + (d.mail.sending ?? 0)) : "–";
+$("done").textContent = d.checklist ? `${d.checklist.done}/${d.checklist.done + d.checklist.todo}` : "–";
+$("jobs").innerHTML = (d.jobs || []).map(j => {
+  const cls = j.running ? "run" : j.rc === 0 ? "ok" : j.rc == null ? "" : "bad";
+  const meta = j.at ? `${esc(j.at)}${j.min != null ? ` · ${j.min} мин` : ""}${j.rc ? ` · код ${j.rc}` : ""}` : "ещё не было";
+  return `<div class="row"><span class="dot ${cls}"></span><span class="name">${esc(j.job)}</span>
+    <span class="meta">${meta}</span>
+    <button title="лог" onclick="cmd('log_${esc(j.job)}')">📄</button>
+    <button title="запустить" onclick="cmd('run_${esc(j.job)}')">▶️</button></div>`;
+}).join("") || `<div class="empty">нет данных</div>`;
+$("todo").innerHTML = (d.open || []).map(t => `<div class="todo">${esc(t)}</div>`).join("") || `<div class="empty">всё сделано</div>`;
+$("pause").textContent = d.paused ? "▶ Продолжить" : "⏸ Пауза";
+$("pause").onclick = () => cmd(d.paused ? "resume" : "pause");
+$("refresh").onclick = () => cmd("panel");
+</script>
+</body>
+</html>
