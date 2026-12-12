@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<title>NoctHost Agents</title>
+<title>Tai · NoctHost</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -48,13 +48,14 @@
 </style>
 </head>
 <body>
-<h1>NoctHost Agents</h1>
+<h1>Tai · NoctHost</h1>
 <div class="sub" id="asof"></div>
 <div id="banners"></div>
 <div class="grid">
   <div class="stat"><b id="sent">–</b><span>писем ушло</span></div>
   <div class="stat"><b id="queued">–</b><span>в очереди</span></div>
   <div class="stat"><b id="done">–</b><span>пунктов сделано</span></div>
+  <div class="stat"><b id="questions">–</b><span>вопросов поддержки</span></div>
 </div>
 <h2>Задания</h2>
 <div class="list" id="jobs"></div>
@@ -95,10 +96,13 @@ const banners = [];
 if (d.running) banners.push(`<div class="banner run">▶ Сейчас идёт: <b>${esc(d.running.job)}</b> с ${esc(d.running.since)}</div>`);
 if (d.paused) banners.push(`<div class="banner pause">⏸ Пауза: задания по расписанию пропускаются</div>`);
 if (d.quiet) banners.push(`<div class="banner quiet">⚠️ Агент молчит больше 3 часов</div>`);
+if (d.support && d.support.questions > 0) banners.push(`<div class="banner pause" onclick="cmd('q')" style="cursor:pointer">❓ Агент поддержки ждёт ответа: <b>${d.support.questions}</b>. Нажми, чтобы увидеть вопросы</div>`);
+if (d.support && d.support.last) banners.push(`<div class="banner ${d.support.last.rc === 0 ? "run" : "quiet"}">🛟 Поддержка: последний дозор ${esc(d.support.last.at)}${d.support.last.rc ? ` · код ${d.support.last.rc}` : ""}</div>`);
 $("banners").innerHTML = banners.join("");
 $("sent").textContent = d.mail ? (d.mail.sent ?? 0) : "–";
 $("queued").textContent = d.mail ? ((d.mail.scheduled ?? 0) + (d.mail.sending ?? 0)) : "–";
 $("done").textContent = d.checklist ? `${d.checklist.done}/${d.checklist.done + d.checklist.todo}` : "–";
+$("questions").textContent = d.support ? String(d.support.questions ?? 0) : "–";
 $("jobs").innerHTML = (d.jobs || []).map(j => {
   const cls = j.running ? "run" : j.rc === 0 ? "ok" : j.rc == null ? "" : "bad";
   const meta = j.at ? `${esc(j.at)}${j.min != null ? ` · ${j.min} мин` : ""}${j.rc ? ` · код ${j.rc}` : ""}` : "ещё не было";
